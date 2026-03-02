@@ -1,0 +1,42 @@
+<script setup>
+import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
+import { Head, Link } from '@inertiajs/vue3';
+
+defineProps({
+    product: Object,
+});
+</script>
+
+<template>
+    <Head title="Product" />
+
+    <AuthenticatedLayout>
+        <template #header>
+            <div class="flex items-center justify-between">
+                <h2 class="text-xl font-semibold leading-tight text-gray-800">Product</h2>
+                <div class="flex items-center gap-3">
+                    <Link :href="route('products.edit', product.id)" class="text-sm text-gray-600 hover:text-gray-900">Edit</Link>
+                    <Link :href="route('products.index')" class="text-sm text-gray-600 hover:text-gray-900">Back</Link>
+                </div>
+            </div>
+        </template>
+
+        <div class="py-12">
+            <div class="mx-auto max-w-3xl sm:px-6 lg:px-8">
+                <div class="overflow-hidden bg-white shadow-sm sm:rounded-lg">
+                    <div class="p-6 text-gray-900">
+                        <div class="grid grid-cols-1 gap-2 text-sm">
+                            <div><span class="font-semibold">SKU:</span> {{ product.sku || '-' }}</div>
+                            <div><span class="font-semibold">Name:</span> {{ product.name }}</div>
+                            <div><span class="font-semibold">Unit:</span> {{ product.unit || '-' }}</div>
+                            <div><span class="font-semibold">Sale Price:</span> {{ product.sale_price }}</div>
+                            <div><span class="font-semibold">Cost Price:</span> {{ product.cost_price }}</div>
+                            <div><span class="font-semibold">Active:</span> {{ product.is_active ? 'Yes' : 'No' }}</div>
+                            <div><span class="font-semibold">Description:</span> {{ product.description || '-' }}</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </AuthenticatedLayout>
+</template>
