@@ -74,6 +74,10 @@ Route::middleware(['auth', 'tenant', 'mfa'])->group(function () {
     Route::post('projects/{project}/time-logs', [ProjectController::class, 'storeTimeLog'])->name('projects.time-logs.store');
     Route::delete('projects/{project}/time-logs/{timeLog}', [ProjectController::class, 'destroyTimeLog'])->name('projects.time-logs.destroy');
 
+    Route::post('projects/{project}/attachments', [ProjectController::class, 'storeAttachment'])->name('projects.attachments.store');
+    Route::get('projects/{project}/attachments/{attachment}/download', [ProjectController::class, 'downloadAttachment'])->name('projects.attachments.download');
+    Route::delete('projects/{project}/attachments/{attachment}', [ProjectController::class, 'destroyAttachment'])->name('projects.attachments.destroy');
+
     Route::resource('products', ProductController::class);
     Route::resource('warehouses', WarehouseController::class);
 

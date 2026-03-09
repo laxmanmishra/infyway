@@ -31,6 +31,10 @@ defineProps({
                                 <div class="font-medium">{{ customer.name }}</div>
                             </div>
                             <div>
+                                <div class="text-sm text-gray-600">County (Region)</div>
+                                <div class="font-medium">{{ customer.region || '-' }}</div>
+                            </div>
+                            <div>
                                 <div class="text-sm text-gray-600">Email</div>
                                 <div class="font-medium">{{ customer.email || '-' }}</div>
                             </div>
@@ -41,6 +45,10 @@ defineProps({
                             <div>
                                 <div class="text-sm text-gray-600">Billing Address</div>
                                 <div class="font-medium">{{ customer.billing_address || '-' }}</div>
+                            </div>
+                            <div>
+                                <div class="text-sm text-gray-600">Shipping Address</div>
+                                <div class="font-medium">{{ customer.shipping_address || '-' }}</div>
                             </div>
                             <div>
                                 <div class="text-sm text-gray-600">Tax Number</div>

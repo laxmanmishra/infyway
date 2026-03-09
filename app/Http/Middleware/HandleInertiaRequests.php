@@ -61,6 +61,7 @@ class HandleInertiaRequests extends Middleware
             'auth' => [
                 'user' => $request->user(),
                 'is_employee' => $isEmployee,
+                'csrf_token' => csrf_token(),
             ],
             'tenant' => $tenant,
             'tenantSettings' => $tenantSettings,

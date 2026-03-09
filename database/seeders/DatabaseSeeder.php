@@ -64,14 +64,7 @@ class DatabaseSeeder extends Seeder
             ]
         );
 
-        Currency::query()->firstOrCreate(
-            ['code' => 'INR'],
-            ['name' => 'Indian Rupee', 'symbol' => '₹', 'precision' => 2]
-        );
-        Currency::query()->firstOrCreate(
-            ['code' => 'AED'],
-            ['name' => 'UAE Dirham', 'symbol' => 'د.إ', 'precision' => 2]
-        );
+        $this->call(CurrencySeeder::class);
 
         foreach ([0, 5, 12, 18, 28] as $rate) {
             TaxCode::query()->withoutGlobalScopes()->firstOrCreate(

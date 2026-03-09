@@ -14,9 +14,11 @@ class Customer extends Model
     protected $fillable = [
         'tenant_id',
         'name',
+        'region',
         'email',
         'phone',
         'billing_address',
+        'shipping_address',
         'tax_number',
         'currency_code',
     ];

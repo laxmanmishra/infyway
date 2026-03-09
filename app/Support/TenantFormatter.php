@@ -59,8 +59,12 @@ class TenantFormatter
         $code = strtoupper((string) $currencyCode);
 
         return match ($code) {
+            'USD' => '$',
             'INR' => '₹',
             'AED' => 'د.إ',
+            'EUR' => '€',
+            'GBP' => '£',
+            'JPY' => '¥',
             default => $code,
         };
     }

@@ -23,7 +23,7 @@ class CustomerController extends Controller
     public function index()
     {
         $customers = Customer::query()
-            ->select(['id', 'tenant_id', 'name', 'email', 'phone', 'billing_address', 'tax_number', 'currency_code', 'created_at'])
+            ->select(['id', 'tenant_id', 'name', 'region', 'email', 'phone', 'billing_address', 'shipping_address', 'tax_number', 'currency_code', 'created_at'])
             ->orderBy('name')
             ->paginate(15)
             ->withQueryString();
@@ -54,9 +54,11 @@ class CustomerController extends Controller
     {
         $data = $request->validate([
             'name' => ['required', 'string', 'max:255'],
+            'region' => ['nullable', 'string', 'max:100'],
             'email' => ['nullable', 'email', 'max:255'],
             'phone' => ['nullable', 'string', 'max:50'],
             'billing_address' => ['nullable', 'string', 'max:500'],
+            'shipping_address' => ['nullable', 'string'],
             'tax_number' => ['nullable', 'string', 'max:100'],
             'currency_code' => ['nullable', 'string', 'size:3', 'exists:currencies,code'],
         ]);
@@ -102,9 +104,11 @@ class CustomerController extends Controller
     {
         $data = $request->validate([
             'name' => ['required', 'string', 'max:255'],
+            'region' => ['nullable', 'string', 'max:100'],
             'email' => ['nullable', 'email', 'max:255'],
             'phone' => ['nullable', 'string', 'max:50'],
             'billing_address' => ['nullable', 'string', 'max:500'],
+            'shipping_address' => ['nullable', 'string'],
             'tax_number' => ['nullable', 'string', 'max:100'],
             'currency_code' => ['nullable', 'string', 'size:3', 'exists:currencies,code'],
         ]);

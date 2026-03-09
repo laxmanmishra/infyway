@@ -6,6 +6,7 @@ const props = defineProps({
     project: Object,
     employees: Array,
     totals: Object,
+    costSummary: Object,
 });
 
 const taskForm = useForm({
@@ -108,8 +109,52 @@ function destroyProject() {
                                 <div class="font-medium">{{ project.customer?.name || '-' }}</div>
                             </div>
                             <div>
+                                <div class="text-sm text-gray-600">Contact</div>
+                                <div class="font-medium">{{ project.contact_name || '-' }}</div>
+                                <div v-if="project.contact_email" class="text-xs text-gray-500">{{ project.contact_email }}</div>
+                            </div>
+                            <div>
                                 <div class="text-sm text-gray-600">Status</div>
                                 <div class="font-medium">{{ project.status }}</div>
+                            </div>
+                            <div>
+                                <div class="text-sm text-gray-600">Local Currency</div>
+                                <div class="font-medium">{{ project.currency_code || '-' }}</div>
+                            </div>
+                            <div>
+                                <div class="text-sm text-gray-600">Conversion Rate</div>
+                                <div class="font-medium">{{ project.conversion_rate ? project.conversion_rate + ' (local per 1 USD)' : '-' }}</div>
+                            </div>
+                            <div>
+                                <div class="text-sm text-gray-600">Account Manager</div>
+                                <div class="font-medium">{{ project.account_manager?.name || '-' }}</div>
+                                <div v-if="project.account_manager?.email" class="text-xs text-gray-500">{{ project.account_manager.email }}</div>
+                            </div>
+                            <div>
+                                <div class="text-sm text-gray-600">Tool</div>
+                                <div class="font-medium">{{ project.tool || '-' }}</div>
+                            </div>
+                            <div>
+                                <div class="text-sm text-gray-600">Effort / Yield</div>
+                                <div class="font-medium">{{ project.effort ?? '-' }} / {{ project.yield ?? '-' }}</div>
+                            </div>
+                            <div class="sm:col-span-3">
+                                <div class="text-sm text-gray-600">Outsourcing</div>
+                                <div class="mt-1 space-y-1">
+                                    <div v-if="project.outsourcing?.audio_cost != null && project.outsourcing?.audio_cost > 0" class="flex items-center gap-2">
+                                        <span class="rounded bg-gray-100 px-2 py-0.5 text-xs">Audio</span>
+                                        <span class="text-sm font-medium">{{ project.currency_code || '' }} {{ project.outsourcing.audio_cost }}</span>
+                                    </div>
+                                    <div v-if="project.outsourcing?.development_cost != null && project.outsourcing?.development_cost > 0" class="flex items-center gap-2">
+                                        <span class="rounded bg-gray-100 px-2 py-0.5 text-xs">Development</span>
+                                        <span class="text-sm font-medium">{{ project.currency_code || '' }} {{ project.outsourcing.development_cost }}</span>
+                                    </div>
+                                    <div v-if="project.outsourcing?.localization_cost != null && project.outsourcing?.localization_cost > 0" class="flex items-center gap-2">
+                                        <span class="rounded bg-gray-100 px-2 py-0.5 text-xs">Localization</span>
+                                        <span class="text-sm font-medium">{{ project.currency_code || '' }} {{ project.outsourcing.localization_cost }}</span>
+                                    </div>
+                                    <div v-if="!(project.outsourcing?.audio_cost > 0) && !(project.outsourcing?.development_cost > 0) && !(project.outsourcing?.localization_cost > 0)" class="text-gray-500">-</div>
+                                </div>
                             </div>
                             <div>
                                 <div class="text-sm text-gray-600">Start</div>
@@ -123,6 +168,88 @@ function destroyProject() {
                                 <div class="text-sm text-gray-600">Budget</div>
                                 <div class="font-medium">{{ project.budget_amount_label || `${project.currency_code || ''} ${project.budget_amount}` }}</div>
                             </div>
+
+                            <div v-if="costSummary" class="sm:col-span-3 rounded-lg border border-gray-200 bg-gray-50 p-4">
+                                <div class="text-sm font-semibold text-gray-700 mb-3">Cost Summary</div>
+                                <div class="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
+                                    <div>
+                                        <div class="text-xs text-gray-500">Total Amount</div>
+                                        <div class="font-semibold text-gray-900">{{ costSummary.total_amount_label }}</div>
+                                        <div class="text-xs text-gray-500">{{ project.currency_code || '' }} (local)</div>
+                                    </div>
+                                    <div>
+                                        <div class="text-xs text-gray-500">Outsource Cost</div>
+                                        <div class="font-semibold text-gray-900">{{ costSummary.outsource_cost_label }}</div>
+                                        <div class="text-xs text-gray-500">{{ project.currency_code || '' }} (local)</div>
+                                    </div>
+                                    <div>
+                                        <div class="text-xs text-gray-500">Final Cost</div>
+                                        <div class="font-semibold text-emerald-700">{{ costSummary.final_cost_label }}</div>
+                                        <div class="text-xs text-gray-500">{{ project.currency_code || '' }} (local)</div>
+                                    </div>
+                                    <div>
+                                        <div class="text-xs text-gray-500">Final Cost (USD)</div>
+                                        <div class="font-semibold text-emerald-700">{{ costSummary.final_cost_usd_label || '-' }}</div>
+                                        <div class="text-xs text-gray-500">Converted</div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="sm:col-span-3">
+                                <div class="text-sm text-gray-600">Resources (Assigned)</div>
+                                <div class="mt-1 flex flex-wrap gap-2">
+                                    <span
+                                        v-for="e in project.assigned_employees"
+                                        :key="e.id"
+                                        class="rounded bg-blue-50 px-2 py-1 text-sm text-blue-800"
+                                    >
+                                        {{ e.first_name }}{{ e.last_name ? ' ' + e.last_name : '' }}
+                                    </span>
+                                    <span v-if="!project.assigned_employees?.length" class="text-gray-500">None</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div v-if="project.attachments?.length" class="mt-6">
+                            <div class="text-sm font-semibold text-gray-700">Attachments</div>
+                            <div class="mt-2 flex flex-wrap gap-2">
+                                <div
+                                    v-for="a in project.attachments"
+                                    :key="a.id"
+                                    class="flex items-center gap-2 rounded border bg-gray-50 px-3 py-2"
+                                >
+                                    <a
+                                        :href="route('projects.attachments.download', { project: project.id, attachment: a.id })"
+                                        class="text-sm text-blue-600 hover:text-blue-800"
+                                    >
+                                        {{ a.original_name }}
+                                    </a>
+                                    <form :action="route('projects.attachments.destroy', { project: project.id, attachment: a.id })" method="POST" class="inline">
+                                        <input type="hidden" name="_method" value="DELETE" />
+                                        <input type="hidden" name="_token" :value="$page.props.auth?.csrf_token || ''" />
+                                        <button type="submit" class="text-xs text-red-600 hover:text-red-800">Remove</button>
+                                    </form>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="mt-6">
+                            <div class="text-sm font-semibold text-gray-700">Add Attachment</div>
+                            <form
+                                :action="route('projects.attachments.store', { project: project.id })"
+                                method="POST"
+                                enctype="multipart/form-data"
+                                class="mt-2 flex items-center gap-2"
+                            >
+                                <input type="hidden" name="_token" :value="$page.props.auth?.csrf_token || ''" />
+                                <input type="file" name="attachment" class="rounded border-gray-300 text-sm" accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.zip,.rar" />
+                                <button
+                                    type="submit"
+                                    class="inline-flex items-center rounded-md bg-gray-800 px-3 py-2 text-sm font-medium text-white hover:bg-gray-700"
+                                >
+                                    Upload
+                                </button>
+                            </form>
                         </div>
 
                         <div class="mt-8 grid grid-cols-1 gap-6 lg:grid-cols-3">

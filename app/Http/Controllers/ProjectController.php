@@ -2,12 +2,16 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Currency;
 use App\Models\Customer;
 use App\Models\Employee;
 use App\Models\Project;
+use App\Models\ProjectAttachment;
 use App\Models\ProjectMilestone;
 use App\Models\ProjectTask;
 use App\Models\ProjectTimeLog;
+use App\Models\User;
+use Illuminate\Support\Facades\Storage;
 use App\Support\TenantFormatter;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -25,6 +29,8 @@ class ProjectController extends Controller
         $this->middleware('permission:pm.tasks.manage')->only(['storeTask', 'updateTaskStatus', 'destroyTask']);
         $this->middleware('permission:pm.milestones.manage')->only(['storeMilestone', 'updateMilestoneStatus', 'destroyMilestone']);
         $this->middleware('permission:pm.time_logs.manage')->only(['storeTimeLog', 'destroyTimeLog']);
+        $this->middleware('permission:pm.projects.update')->only(['storeAttachment', 'destroyAttachment']);
+        $this->middleware('permission:pm.projects.view')->only(['downloadAttachment']);
     }
 
     public function index()
@@ -52,16 +58,45 @@ class ProjectController extends Controller
 
     public function create()
     {
+        $currencies = Currency::query()->orderBy('code')->get(['code', 'name', 'symbol']);
+        $defaultCurrencyCode = app()->bound('tenant') ? app('tenant')->default_currency_code : null;
+        $tenantId = app()->bound('tenant_id') ? app('tenant_id') : null;
+        $accountManagers = User::query()
+            ->when($tenantId, fn ($q) => $q->where('tenant_id', $tenantId))
+            ->orderBy('name')
+            ->get(['id', 'name', 'email']);
+
         return Inertia::render('Projects/Create', [
             'customers' => Customer::query()->orderBy('name')->get(['id', 'name']),
+            'currencies' => $currencies,
+            'defaultCurrencyCode' => $defaultCurrencyCode,
+            'accountManagers' => $accountManagers,
+            'employees' => Employee::query()->orderBy('first_name')->orderBy('last_name')->get(['id', 'first_name', 'last_name', 'email']),
         ]);
     }
 
     public function edit(Project $project)
     {
+        $currencies = Currency::query()->orderBy('code')->get(['code', 'name', 'symbol']);
+        $defaultCurrencyCode = app()->bound('tenant') ? app('tenant')->default_currency_code : null;
+        $tenantId = app()->bound('tenant_id') ? app('tenant_id') : null;
+        $accountManagers = User::query()
+            ->when($tenantId, fn ($q) => $q->where('tenant_id', $tenantId))
+            ->orderBy('name')
+            ->get(['id', 'name', 'email']);
+
         return Inertia::render('Projects/Edit', [
-            'project' => $project->load(['customer:id,name']),
+            'project' => $project->load([
+                'customer:id,name',
+                'accountManager:id,name,email',
+                'assignedEmployees:id,first_name,last_name,email',
+                'attachments',
+            ]),
             'customers' => Customer::query()->orderBy('name')->get(['id', 'name']),
+            'currencies' => $currencies,
+            'defaultCurrencyCode' => $defaultCurrencyCode,
+            'accountManagers' => $accountManagers,
+            'employees' => Employee::query()->orderBy('first_name')->orderBy('last_name')->get(['id', 'first_name', 'last_name', 'email']),
         ]);
     }
 
@@ -71,6 +106,8 @@ class ProjectController extends Controller
 
         $data = $request->validate([
             'customer_id' => ['nullable', 'integer', 'exists:customers,id'],
+            'contact_name' => ['nullable', 'string', 'max:255'],
+            'contact_email' => ['nullable', 'email', 'max:255'],
             'code' => [
                 'nullable',
                 'string',
@@ -83,11 +120,38 @@ class ProjectController extends Controller
             'end_date' => ['nullable', 'date', 'after_or_equal:start_date'],
             'status' => ['required', 'string', 'max:50'],
             'currency_code' => ['nullable', 'string', 'size:3'],
+            'conversion_rate' => ['nullable', 'numeric', 'min:0'],
+            'conversion_usd' => ['nullable', 'numeric', 'min:0'],
             'budget_amount' => ['required', 'numeric', 'min:0'],
+            'outsourcing' => ['nullable', 'array'],
+            'outsourcing.audio_cost' => ['nullable', 'numeric', 'min:0'],
+            'outsourcing.development_cost' => ['nullable', 'numeric', 'min:0'],
+            'outsourcing.localization_cost' => ['nullable', 'numeric', 'min:0'],
+            'account_manager_id' => ['nullable', 'integer', 'exists:users,id'],
+            'tool' => ['nullable', 'string', 'max:100'],
+            'effort' => ['nullable', 'numeric', 'min:0'],
+            'yield' => ['nullable', 'numeric', 'min:0'],
+            'employee_ids' => ['nullable', 'array'],
+            'employee_ids.*' => ['integer', 'exists:employees,id'],
         ]);
+
+        $audioCost = isset($data['outsourcing']['audio_cost']) ? (float) $data['outsourcing']['audio_cost'] : null;
+        $devCost = isset($data['outsourcing']['development_cost']) ? (float) $data['outsourcing']['development_cost'] : null;
+        $locCost = isset($data['outsourcing']['localization_cost']) ? (float) $data['outsourcing']['localization_cost'] : null;
+
+        $outsourcing = [
+            'audio' => $audioCost !== null && $audioCost > 0,
+            'audio_cost' => $audioCost,
+            'development' => $devCost !== null && $devCost > 0,
+            'development_cost' => $devCost,
+            'localization' => $locCost !== null && $locCost > 0,
+            'localization_cost' => $locCost,
+        ];
 
         $project = Project::query()->create([
             'customer_id' => $data['customer_id'] ?? null,
+            'contact_name' => $data['contact_name'] ?? null,
+            'contact_email' => $data['contact_email'] ?? null,
             'code' => $data['code'] ?? null,
             'name' => $data['name'],
             'description' => $data['description'] ?? null,
@@ -95,10 +159,21 @@ class ProjectController extends Controller
             'end_date' => $data['end_date'] ?? null,
             'status' => $data['status'],
             'currency_code' => $data['currency_code'] ?? (app()->bound('tenant') ? app('tenant')->default_currency_code : null),
+            'conversion_rate' => $data['conversion_rate'] ?? null,
+            'conversion_usd' => $data['conversion_usd'] ?? null,
             'budget_amount' => $data['budget_amount'],
             'cost_amount' => 0,
             'meta' => [],
+            'outsourcing' => $outsourcing,
+            'account_manager_id' => $data['account_manager_id'] ?? null,
+            'tool' => $data['tool'] ?? null,
+            'effort' => $data['effort'] ?? null,
+            'yield' => $data['yield'] ?? null,
         ]);
+
+        if (!empty($data['employee_ids'])) {
+            $project->assignedEmployees()->sync($data['employee_ids']);
+        }
 
         return redirect()->route('projects.show', $project);
     }
@@ -107,6 +182,9 @@ class ProjectController extends Controller
     {
         $project->load([
             'customer:id,name',
+            'accountManager:id,name,email',
+            'assignedEmployees:id,first_name,last_name,email',
+            'attachments',
             'tasks.assignedEmployee:id,first_name,last_name',
             'milestones',
             'timeLogs.employee:id,first_name,last_name',
@@ -146,8 +224,27 @@ class ProjectController extends Controller
         $totalHours = $project->timeLogs->sum('hours');
         $billableHours = $project->timeLogs->where('is_billable', true)->sum('hours');
 
+        $outsourcing = $project->outsourcing ?? [];
+        $outsourceCost = (float) (($outsourcing['audio_cost'] ?? 0) + ($outsourcing['development_cost'] ?? 0) + ($outsourcing['localization_cost'] ?? 0));
+        $totalAmount = (float) $project->budget_amount;
+        $finalCost = $totalAmount - $outsourceCost;
+        $conversionRate = $project->conversion_rate ? (float) $project->conversion_rate : null;
+        $finalCostUsd = ($conversionRate && $conversionRate > 0) ? ($finalCost / $conversionRate) : null;
+
+        $costSummary = [
+            'total_amount' => $totalAmount,
+            'total_amount_label' => $formatter->formatMoney($totalAmount, $project->currency_code),
+            'outsource_cost' => $outsourceCost,
+            'outsource_cost_label' => $formatter->formatMoney($outsourceCost, $project->currency_code),
+            'final_cost' => $finalCost,
+            'final_cost_label' => $formatter->formatMoney($finalCost, $project->currency_code),
+            'final_cost_usd' => $finalCostUsd,
+            'final_cost_usd_label' => $finalCostUsd !== null ? $formatter->formatMoney($finalCostUsd, 'USD') : null,
+        ];
+
         return Inertia::render('Projects/Show', [
             'project' => $project,
+            'costSummary' => $costSummary,
             'employees' => Employee::query()->orderBy('first_name')->orderBy('last_name')->get(['id', 'first_name', 'last_name']),
             'totals' => [
                 'total_hours' => $totalHours,
@@ -258,6 +355,8 @@ class ProjectController extends Controller
 
         $data = $request->validate([
             'customer_id' => ['nullable', 'integer', 'exists:customers,id'],
+            'contact_name' => ['nullable', 'string', 'max:255'],
+            'contact_email' => ['nullable', 'email', 'max:255'],
             'code' => [
                 'nullable',
                 'string',
@@ -272,12 +371,39 @@ class ProjectController extends Controller
             'end_date' => ['nullable', 'date', 'after_or_equal:start_date'],
             'status' => ['required', 'string', 'max:50'],
             'currency_code' => ['nullable', 'string', 'size:3'],
+            'conversion_rate' => ['nullable', 'numeric', 'min:0'],
+            'conversion_usd' => ['nullable', 'numeric', 'min:0'],
             'budget_amount' => ['required', 'numeric', 'min:0'],
             'cost_amount' => ['required', 'numeric', 'min:0'],
+            'outsourcing' => ['nullable', 'array'],
+            'outsourcing.audio_cost' => ['nullable', 'numeric', 'min:0'],
+            'outsourcing.development_cost' => ['nullable', 'numeric', 'min:0'],
+            'outsourcing.localization_cost' => ['nullable', 'numeric', 'min:0'],
+            'account_manager_id' => ['nullable', 'integer', 'exists:users,id'],
+            'tool' => ['nullable', 'string', 'max:100'],
+            'effort' => ['nullable', 'numeric', 'min:0'],
+            'yield' => ['nullable', 'numeric', 'min:0'],
+            'employee_ids' => ['nullable', 'array'],
+            'employee_ids.*' => ['integer', 'exists:employees,id'],
         ]);
+
+        $audioCost = isset($data['outsourcing']['audio_cost']) ? (float) $data['outsourcing']['audio_cost'] : null;
+        $devCost = isset($data['outsourcing']['development_cost']) ? (float) $data['outsourcing']['development_cost'] : null;
+        $locCost = isset($data['outsourcing']['localization_cost']) ? (float) $data['outsourcing']['localization_cost'] : null;
+
+        $outsourcing = [
+            'audio' => $audioCost !== null && $audioCost > 0,
+            'audio_cost' => $audioCost,
+            'development' => $devCost !== null && $devCost > 0,
+            'development_cost' => $devCost,
+            'localization' => $locCost !== null && $locCost > 0,
+            'localization_cost' => $locCost,
+        ];
 
         $project->update([
             'customer_id' => $data['customer_id'] ?? null,
+            'contact_name' => $data['contact_name'] ?? null,
+            'contact_email' => $data['contact_email'] ?? null,
             'code' => $data['code'] ?? null,
             'name' => $data['name'],
             'description' => $data['description'] ?? null,
@@ -285,9 +411,18 @@ class ProjectController extends Controller
             'end_date' => $data['end_date'] ?? null,
             'status' => $data['status'],
             'currency_code' => $data['currency_code'] ?? null,
+            'conversion_rate' => $data['conversion_rate'] ?? null,
+            'conversion_usd' => $data['conversion_usd'] ?? null,
             'budget_amount' => $data['budget_amount'],
             'cost_amount' => $data['cost_amount'],
+            'outsourcing' => $outsourcing,
+            'account_manager_id' => $data['account_manager_id'] ?? null,
+            'tool' => $data['tool'] ?? null,
+            'effort' => $data['effort'] ?? null,
+            'yield' => $data['yield'] ?? null,
         ]);
+
+        $project->assignedEmployees()->sync($data['employee_ids'] ?? []);
 
         return redirect()->route('projects.show', $project);
     }
@@ -428,5 +563,47 @@ class ProjectController extends Controller
         $timeLog->delete();
 
         return redirect()->route('projects.show', $project);
+    }
+
+    public function storeAttachment(Request $request, Project $project)
+    {
+        $request->validate([
+            'attachment' => ['required', 'file', 'max:10240'],
+        ]);
+
+        $file = $request->file('attachment');
+        $path = $file->store('project-attachments/' . $project->id, 'local');
+
+        ProjectAttachment::query()->create([
+            'project_id' => $project->id,
+            'path' => $path,
+            'original_name' => $file->getClientOriginalName(),
+            'mime_type' => $file->getMimeType(),
+            'size' => $file->getSize(),
+        ]);
+
+        return redirect()->route('projects.show', $project);
+    }
+
+    public function destroyAttachment(Project $project, ProjectAttachment $attachment)
+    {
+        abort_unless($attachment->project_id === $project->id, 404);
+
+        Storage::disk('local')->delete($attachment->path);
+        $attachment->delete();
+
+        return redirect()->route('projects.show', $project);
+    }
+
+    public function downloadAttachment(Project $project, ProjectAttachment $attachment)
+    {
+        abort_unless($attachment->project_id === $project->id, 404);
+        abort_unless(Storage::disk('local')->exists($attachment->path), 404);
+
+        return Storage::disk('local')->download(
+            $attachment->path,
+            $attachment->original_name,
+            ['Content-Type' => $attachment->mime_type ?? 'application/octet-stream']
+        );
     }
 }

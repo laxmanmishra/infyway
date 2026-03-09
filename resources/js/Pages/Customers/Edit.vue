@@ -10,9 +10,11 @@ const props = defineProps({
 
 const form = useForm({
     name: props.customer.name || '',
+    region: props.customer.region || '',
     email: props.customer.email || '',
     phone: props.customer.phone || '',
     billing_address: props.customer.billing_address || '',
+    shipping_address: props.customer.shipping_address || '',
     tax_number: props.customer.tax_number || '',
     currency_code: props.customer.currency_code || props.defaultCurrencyCode || '',
 });
@@ -48,6 +50,12 @@ function submit() {
                             </div>
 
                             <div>
+                                <label class="text-sm font-medium text-gray-700">County (Region)</label>
+                                <input v-model="form.region" class="mt-1 w-full rounded border-gray-300" placeholder="e.g. North America, EMEA" />
+                                <div v-if="form.errors.region" class="mt-1 text-sm text-red-600">{{ form.errors.region }}</div>
+                            </div>
+
+                            <div>
                                 <label class="text-sm font-medium text-gray-700">Email</label>
                                 <input v-model="form.email" type="email" class="mt-1 w-full rounded border-gray-300" />
                                 <div v-if="form.errors.email" class="mt-1 text-sm text-red-600">{{ form.errors.email }}</div>
@@ -63,6 +71,12 @@ function submit() {
                                 <label class="text-sm font-medium text-gray-700">Billing Address</label>
                                 <textarea v-model="form.billing_address" class="mt-1 w-full rounded border-gray-300" rows="3" />
                                 <div v-if="form.errors.billing_address" class="mt-1 text-sm text-red-600">{{ form.errors.billing_address }}</div>
+                            </div>
+
+                            <div>
+                                <label class="text-sm font-medium text-gray-700">Shipping Address</label>
+                                <textarea v-model="form.shipping_address" class="mt-1 w-full rounded border-gray-300" rows="3" placeholder="Add shipping address if different from billing" />
+                                <div v-if="form.errors.shipping_address" class="mt-1 text-sm text-red-600">{{ form.errors.shipping_address }}</div>
                             </div>
 
                             <div>
